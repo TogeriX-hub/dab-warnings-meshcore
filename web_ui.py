@@ -163,6 +163,16 @@ class WebUI:
             self.app.mesh._connected = True
             self.app.mesh._mc = None
 
+        # DAB+ on/off: stop welle-cli when switched off, start it when switched on
+        dab_enabled = bool(self.config.get("dab", {}).get("enabled", True))
+        if dab_enabled != self.app.dab.enabled:
+            self.app.dab.set_enabled(dab_enabled)
+            if dab_enabled:
+                self._welle_manually_stopped = False
+                asyncio.create_task(self.restart_welle())
+            else:
+                await self.stop_welle()
+
         # warnbridge: broadcast_districts aktualisieren
         self.app.cfg = self.config
 
@@ -368,6 +378,7 @@ class WebUI:
         proc = self._welle_process()
         channel = self.config.get("dab", {}).get("channel", "9D")
         return web.json_response({
+            "dab_enabled": self.app.dab.enabled,
             "running": self._welle_is_running(),
             "pid": proc.pid if self._welle_is_running() else None,
             "channel": channel,
@@ -378,6 +389,8 @@ class WebUI:
 
     async def _api_welle_start(self, request: web.Request) -> web.Response:
         """welle-cli starten."""
+        if not self.app.dab.enabled:
+            return web.json_response({"ok": False, "error": "DAB+ ist ausgeschaltet. Erst unter Konfiguration → DAB+ einschalten."})
         if self._welle_is_running():
             return web.json_response({"ok": False, "error": "welle-cli läuft bereits"})
 
@@ -452,6 +465,11 @@ class WebUI:
         with open("config.yaml", "w", encoding="utf-8") as f:
             yaml.dump(self.config, f, allow_unicode=True, default_flow_style=False)
 
+        # DAB+ off: just remember the channel, don't start welle-cli
+        if not self.app.dab.enabled:
+            logger.info("DAB+ aus – Kanal %s gespeichert, welle-cli nicht gestartet", channel)
+            return web.json_response({"ok": True, "channel": channel, "pid": None})
+
         # Neu starten
         await asyncio.sleep(0.5)
         cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"]
@@ -465,6 +483,21 @@ class WebUI:
             return web.json_response({"ok": True, "channel": channel, "pid": self._welle_proc.pid})
         except Exception as e:
             return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+    async def stop_welle(self):
+        """Stop welle-cli if it runs (used when DAB+ gets switched off)."""
+        proc = self._welle_process()
+        if proc and self._welle_is_running():
+            try:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                logger.info("welle-cli beendet (DAB+ ausgeschaltet)")
+            except Exception as e:
+                logger.warning("welle-cli beenden fehlgeschlagen: %s", e)
+        self._welle_proc = None
 
     async def restart_welle(self) -> bool:
         """

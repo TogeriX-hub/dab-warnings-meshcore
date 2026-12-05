@@ -13,6 +13,7 @@ Die Versionen bis einschließlich 1.3.0 wurden im November 2026 nachträglich ve
 Schon auf `main`, kommt mit der nächsten Version.
 
 **Neu**
+- DAB+ lässt sich abschalten (`dab: enabled: false` oder im Dashboard unter Konfiguration → DAB+). Für Betrieb ohne RTL-SDR-Stick: welle-cli wird nicht gestartet, keine Neustart-Schleife und keine Fehlermeldungen mehr im Log. `/status` zeigt dann `DAB+:AUS`. Siehe [Konfiguration](docs/konfiguration.md#dab)
 - Terminal im Dashboard für Wartung und Fehlersuche, öffnen mit Shift+T. Standardmäßig aus, einschalten nur in `config.yaml` (`terminal: enabled: true`). Mit tmux bleibt die Sitzung beim Neuladen und beim Neustart von WarnBridge erhalten, so lässt sich auch `./update.sh` von dort starten. Siehe [Konfiguration](docs/konfiguration.md#terminal)
 
 **Behoben**

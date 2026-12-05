@@ -496,8 +496,9 @@ class WarnBridge:
         # systemd Watchdog Heartbeat
         self._tasks.append(asyncio.create_task(self._systemd_watchdog_loop(), name="systemd_watchdog"))
 
-        logger.info("WarnBridge läuft. Simulator: %s",
-                    self.cfg.get("meshcore", {}).get("simulator", True))
+        logger.info("WarnBridge läuft. Simulator: %s, DAB+: %s",
+                    self.cfg.get("meshcore", {}).get("simulator", True),
+                    "an" if self.dab.enabled else "aus")
 
         try:
             await asyncio.gather(*self._tasks)
@@ -551,6 +552,12 @@ class WarnBridge:
 
             # Nur aktiv wenn web_ui verfügbar (hat die Start/Stop-Logik)
             if not self.web_ui:
+                continue
+
+            # DAB+ switched off (no SDR stick) → never (re)start welle-cli
+            if not self.dab.enabled:
+                if self.dab.watchdog_triggered:
+                    self.dab.reset_watchdog()
                 continue
 
             if not self.dab.watchdog_triggered:

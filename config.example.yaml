@@ -15,6 +15,7 @@ meshcore:
   bot_enabled: true       # /status, /help … im Kanal beantworten
 
 dab:
+  enabled: true           # false = kein RTL-SDR-Stick, nur NINA. welle-cli wird dann nicht gestartet
   welle_cli_url: http://localhost:7979
   welle_cli_path: ''      # leer = automatisch suchen
   channel: 9D             # DAB+-Kanal, z.B. 9D für SWR BW Nord

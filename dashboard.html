@@ -461,6 +461,14 @@
         <div class="config-section-title">DAB+</div>
         <div class="config-body">
           <div class="field">
+            <label>DAB+ verwenden</label>
+            <div class="toggle-row" style="border:none;padding:4px 0">
+              <span style="font-size:11px;color:var(--muted)">Aus, wenn kein RTL-SDR-Stick steckt – welle-cli wird dann nicht gestartet</span>
+              <label class="switch"><input type="checkbox" id="cfg-dab-enabled" onchange="onDabEnabled()"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div id="dab-settings">
+          <div class="field">
             <label>welle-cli URL</label>
             <input type="text" id="cfg-dab-url" placeholder="http://localhost:7979">
           </div>
@@ -491,6 +499,7 @@
                 <span id="welle-status-badge" style="font-size:12px;padding:3px 8px;border-radius:4px;background:var(--surface2);color:var(--muted)">–</span>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -694,27 +703,36 @@ async function loadSent() {
 function applyStatus(s) {
   const dab=s.dab||{}, nina=s.nina||{}, mesh=s.mesh||{};
   const dabEl=document.getElementById('st-dab');
-  if(dab.status==='ok'){dabEl.textContent='OK';dabEl.className='stat-value ok';}
-  else if(dab.status==='not_started'){dabEl.textContent='Phase 3';dabEl.className='stat-value dim';}
-  else{dabEl.textContent=dab.status||'–';dabEl.className='stat-value warn';}
-  setText('st-channel',dab.channel||'–');
-  const snr=dab.snr;
-  if(snr!=null){const snrEl=document.getElementById('st-snr');snrEl.textContent=snr.toFixed(1)+' dB';snrEl.className='stat-value '+(snr>=10?'ok':snr>=5?'warn':'err');}
-  else setText('st-snr','–');
-  // EWS Heartbeat
   const ewsEl=document.getElementById('st-ews');
-  if(dab.ews_ensemble){ewsEl.textContent='Heartbeat ✓';ewsEl.className='stat-value ok';}
-  else{ewsEl.textContent='Kein Signal';ewsEl.className='stat-value dim';}
-  // ASA Status
   const asaEl=document.getElementById('st-asa');
-  if(dab.asa_active){
-    const testMark=dab.asa_is_test?' [TEST]':'';
-    const lvl=dab.asa_level?(' L'+dab.asa_level):'';
-    asaEl.textContent='AKTIV'+testMark+lvl;
-    asaEl.className='stat-value '+(dab.asa_is_test?'warn':'err');
+  if(dab.enabled===false){
+    // DAB+ switched off in config (no SDR stick)
+    dabEl.textContent='Aus';dabEl.className='stat-value dim';
+    setText('st-channel','–');
+    const snrEl=document.getElementById('st-snr');snrEl.textContent='–';snrEl.className='stat-value dim';
+    ewsEl.textContent='–';ewsEl.className='stat-value dim';
+    asaEl.textContent='–';asaEl.className='stat-value dim';
   } else {
-    asaEl.textContent='Kein Alert';
-    asaEl.className='stat-value dim';
+    if(dab.status==='ok'){dabEl.textContent='OK';dabEl.className='stat-value ok';}
+    else if(dab.status==='not_started'){dabEl.textContent='Phase 3';dabEl.className='stat-value dim';}
+    else{dabEl.textContent=dab.status||'–';dabEl.className='stat-value warn';}
+    setText('st-channel',dab.channel||'–');
+    const snr=dab.snr;
+    if(snr!=null){const snrEl=document.getElementById('st-snr');snrEl.textContent=snr.toFixed(1)+' dB';snrEl.className='stat-value '+(snr>=10?'ok':snr>=5?'warn':'err');}
+    else setText('st-snr','–');
+    // EWS Heartbeat
+    if(dab.ews_ensemble){ewsEl.textContent='Heartbeat ✓';ewsEl.className='stat-value ok';}
+    else{ewsEl.textContent='Kein Signal';ewsEl.className='stat-value dim';}
+    // ASA Status
+    if(dab.asa_active){
+      const testMark=dab.asa_is_test?' [TEST]':'';
+      const lvl=dab.asa_level?(' L'+dab.asa_level):'';
+      asaEl.textContent='AKTIV'+testMark+lvl;
+      asaEl.className='stat-value '+(dab.asa_is_test?'warn':'err');
+    } else {
+      asaEl.textContent='Kein Alert';
+      asaEl.className='stat-value dim';
+    }
   }
   const ninaEl=document.getElementById('st-nina');
   if(nina.error){ninaEl.textContent='Fehler';ninaEl.className='stat-value err';}
@@ -960,6 +978,8 @@ function applyConfigToUI() {
   document.getElementById('cfg-mc-scope').value=mc.scope||'*';
   document.getElementById('cfg-mc-sim').checked=mc.simulator??true;
   document.getElementById('cfg-mc-bot').checked=mc.bot_enabled??true;
+  document.getElementById('cfg-dab-enabled').checked=dab.enabled??true;
+  onDabEnabled();
   document.getElementById('cfg-dab-url').value=dab.welle_cli_url||'http://localhost:7979';
   if(document.getElementById('cfg-dab-path'))document.getElementById('cfg-dab-path').value=dab.welle_cli_path||'';
   document.getElementById('cfg-dab-channel').value=dab.channel||'9D';
@@ -1049,6 +1069,12 @@ function onSwToggle(key) {
   document.getElementById(`sw-level-${key}`).disabled = !document.getElementById(`sw-en-${key}`).checked;
 }
 
+function onDabEnabled() {
+  const on=document.getElementById('cfg-dab-enabled').checked;
+  const box=document.getElementById('dab-settings');
+  if(box){box.style.opacity=on?'':'0.45';box.style.pointerEvents=on?'':'none';}
+}
+
 function onSwEnabled() {
   // Kein extra Verhalten nötig – Toggles bleiben wie sie sind
 }
@@ -1081,6 +1107,7 @@ async function saveConfig() {
       bot_enabled:document.getElementById('cfg-mc-bot').checked,
     },
     dab:{
+      enabled:document.getElementById('cfg-dab-enabled').checked,
       welle_cli_url:document.getElementById('cfg-dab-url').value,
       channel:document.getElementById('cfg-dab-channel').value,
       asa_geocode:document.getElementById('cfg-dab-geocode').value,
@@ -1384,7 +1411,10 @@ async function welleLoadStatus() {
         badge.textContent = '● gestoppt';
         badge.style.color = 'var(--muted)';
       }
-      if (!d.binary_found) {
+      if (d.dab_enabled === false) {
+        badge.textContent = '● DAB+ aus';
+        badge.style.color = 'var(--muted)';
+      } else if (!d.binary_found) {
         badge.textContent = '⚠ Binary nicht gefunden';
         badge.style.color = 'var(--red)';
       }

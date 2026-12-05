@@ -153,7 +153,9 @@ class BotHandler:
 
         dab_status = dab.get("status", "–")
         snr = dab.get("snr")
-        if dab_status == "not_started":
+        if dab_status == "disabled":
+            dab_str = "AUS"
+        elif dab_status == "not_started":
             dab_str = "P3"
         elif dab_status == "ok":
             dab_str = f"OK{f'/{snr:.0f}dB' if snr else ''}"

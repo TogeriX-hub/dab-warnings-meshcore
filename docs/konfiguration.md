@@ -35,6 +35,7 @@ meshcore:
 
 ```yaml
 dab:
+  enabled: true                          # false = DAB+ aus (kein SDR-Stick), nur NINA
   welle_cli_url: http://localhost:7979   # HTTP-API von welle-cli
   channel: 9D                            # Aktiver DAB+-Kanal (Label, wird per API gesetzt)
   welle_cli_path: ''                     # Leer = auto-detect, oder absoluter Pfad
@@ -50,6 +51,8 @@ dab:
     - zivilschutz
     - alarm
 ```
+
+**enabled**: Mit `false` läuft WarnBridge ohne DAB+-Empfang, also nur mit NINA und Weltraumwetter. welle-cli wird nicht gestartet, der welle-cli-Watchdog bleibt ruhig und im Log stapeln sich keine Verbindungsfehler. Praktisch, wenn der RTL-SDR-Stick (noch) nicht steckt. Umschalten geht auch live im Dashboard unter Konfiguration → DAB+ → „DAB+ verwenden“, ohne Neustart. Fehlt der Eintrag, ist DAB+ an.
 
 **ASA Geocode**: Standort-Code nach ETSI TS 104 089 Annex F. Ermittelbar über [asa.radio](https://www.asa.radio). Leer lassen = kein Geocode-Filter (alle ASA-Alerts werden verarbeitet).
 

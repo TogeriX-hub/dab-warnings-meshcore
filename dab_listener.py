@@ -120,6 +120,10 @@ class DabListener:
     def __init__(self, config: dict, on_warning: CallbackType):
         self.cfg = config
         self.on_warning = on_warning
+        # dab.enabled: false = no RTL-SDR stick in use. The listener then stays
+        # idle (no polling, no errors, no watchdog). Missing key = on, so
+        # existing configs keep working unchanged.
+        self.enabled: bool = bool(config.get("enabled", True))
         self.welle_url = config.get("welle_cli_url", "http://localhost:7979")
         self.forward_tests = config.get("forward_tests", False)
         self.asa_geocode_filter = config.get("asa_geocode", "").strip()
@@ -185,12 +189,21 @@ class DabListener:
 
     async def run(self):
         self._running = True
-        self._status = "starting"
-        logger.info("DAB-Listener gestartet: %s, Kanal %s",
-                    self.welle_url, self.cfg.get("channel", "9D"))
+        if self.enabled:
+            self._status = "starting"
+            logger.info("DAB-Listener gestartet: %s, Kanal %s",
+                        self.welle_url, self.cfg.get("channel", "9D"))
+        else:
+            self._status = "disabled"
+            logger.info("DAB-Listener: DAB+ ist ausgeschaltet (dab.enabled: false) – kein Empfang, welle-cli bleibt aus")
 
         async with aiohttp.ClientSession() as session:
             while self._running:
+                if not self.enabled:
+                    # Idle while switched off; can be turned on live from the dashboard
+                    self._status = "disabled"
+                    await asyncio.sleep(POLL_INTERVAL)
+                    continue
                 try:
                     await self._poll(session)
                     await self._maybe_rotate_logs()
@@ -230,6 +243,26 @@ class DabListener:
 
     def stop(self):
         self._running = False
+
+    def set_enabled(self, enabled: bool):
+        """Switch DAB+ reception on/off at runtime (config reload)."""
+        enabled = bool(enabled)
+        if enabled == self.enabled:
+            return
+        self.enabled = enabled
+        self.reset_watchdog()
+        self._last_poll_ok = False
+        self._last_snr = None
+        if enabled:
+            self._status = "starting"
+            logger.info("DAB-Listener: DAB+ eingeschaltet")
+        else:
+            self._status = "disabled"
+            self._asa_active = False
+            self._active_since = None
+            self._asa_pending = False
+            self._ews_ensemble = False
+            logger.info("DAB-Listener: DAB+ ausgeschaltet")
 
     def reset_watchdog(self):
         self._watchdog_triggered = False
@@ -612,6 +645,7 @@ class DabListener:
 
     def status(self) -> dict:
         return {
+            "enabled": self.enabled,
             "status": self._status,
             "snr": self._last_snr,
             "poll_ok": self._last_poll_ok,
