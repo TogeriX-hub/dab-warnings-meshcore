@@ -16,6 +16,9 @@ meshcore:
 
 dab:
   enabled: true           # false = kein RTL-SDR-Stick, nur NINA. welle-cli wird dann nicht gestartet
+  service_label: "ASA DE" # Zusatz im Headline der Warnung, z.B. der Warn-Service des Bundesmux 5C. "" = ohne Zusatz
+  broadcast_textless: false # ASA-Meldungen OHNE Text ins Mesh senden? false = nein (nur Dashboard/DB) –
+                            # echte Warnungen mit Journaline-Text werden als [1/N]…[N/N]-Teile gesendet
   welle_cli_url: http://localhost:7979
   welle_cli_path: ''      # leer = automatisch suchen
   channel: 9D             # DAB+-Kanal, z.B. 9D für SWR BW Nord

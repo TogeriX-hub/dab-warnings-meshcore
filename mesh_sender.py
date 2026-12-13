@@ -84,6 +84,8 @@ def format_alert_message(w) -> str:
     Stufe-1-Nachricht: max 120 Zeichen, reines ASCII-Prefix [!].
     Format: [!] QUELLE | Headline | Area | /details
     Space-Weather-Warnungen nutzen [SW] statt [!].
+    Space-Weather und DAB+ haben keinen Area-Teil (global bzw. per
+    Geocode-Filter auf den Empfangsbereich begrenzt).
     """
     source = w["source"] if isinstance(w, dict) else w.source
     headline = (w["headline"] if isinstance(w, dict) else w.headline) or ""
@@ -112,8 +114,9 @@ def format_alert_message(w) -> str:
     overhead = len(prefix) + len(" | ") + len(" | ") + len(suffix)
     budget = MSG_LIMIT - overhead
 
-    # Area: erste Komponente, max 20 Zeichen (bei space_weather weglassen – klar global)
-    if source == "space_weather":
+    # Area: erste Komponente, max 20 Zeichen – bei space_weather und DAB+
+    # weglassen (klar global bzw. per Geocode-Filter auf den Standort zugeschnitten)
+    if source in ("space_weather", "dab"):
         area_short = ""
         headline_budget = min(80, budget)
         headline_short = _trunc(headline, max(10, headline_budget))
@@ -130,6 +133,74 @@ def format_alert_message(w) -> str:
         msg = msg[:MSG_LIMIT - 1] + "…"
 
     return msg
+
+
+# DAB+-Warnungen mit Text: Kopf + Originaltext als nummerierte Teile [k/N].
+# Mehr als DAB_MAX_PARTS Nachrichten pro Warnung sind nicht sinnvoll
+# (Airtime, Lesbarkeit) – längerer Text wird im letzten Teil mit „…“
+# markiert gekürzt, der vollständige Text bleibt in der DB (/details).
+DAB_MAX_PARTS = 4
+DAB_PART_DELAY_MESH = 10.0       # Sekunden zwischen den Teilen (Rhythmus wie zwischen Warnungen)
+DAB_PART_DELAY_SIMULATOR = 1.0
+
+
+def _chunk_text(text: str, budget: int, max_chunks: int) -> list:
+    """Text an Wortgrenzen in höchstens max_chunks Teile à ≤ budget Zeichen
+    teilen. Passt der Text nicht hinein, bekommt das letzte Teil ein „…“.
+    Die Wortwahl bleibt original – an den Teilegrenzen wird nur Whitespace
+    normalisiert."""
+    chunks = []
+    remaining = text
+    while remaining and len(chunks) < max_chunks:
+        if len(remaining) <= budget:
+            chunks.append(remaining)
+            remaining = ""
+            break
+        cut = remaining.rfind(" ", 0, budget)
+        if cut <= 0:
+            cut = budget          # Einzelwort länger als das Budget: hart teilen
+        chunks.append(remaining[:cut].rstrip())
+        remaining = remaining[cut:].lstrip()
+    if remaining:
+        # Text ist länger als max_chunks Teile: Kürzung im letzten Teil markieren
+        last = chunks[-1] if chunks else ""
+        room = budget - 1         # Platz für das „…“
+        if len(last) > room:
+            last = last[:room].rstrip()
+        chunks[-1] = (last + "…") if last else "…"
+    return chunks
+
+
+def format_dab_parts(w) -> Optional[list]:
+    """
+    DAB+-Warnung mit echtem Text (Journaline) als mehrere Nachrichten:
+      [1/N] [!] DAB+ | Katastrophenwarnung (ASA DE) | /details
+      [2/N] {Anfang des Originaltexts}
+      …     [N/N] {Ende des Originaltexts}
+    Der /details-Suffix folgt der Bot-Aktiv-Logik (_bot_active, via
+    format_alert_message). Gibt None zurück, wenn kein Text vorliegt –
+    der Aufrufer sendet dann nicht (siehe warnbridge.handle_warning).
+    """
+    if not getattr(w, "dab_has_text", False):
+        return None
+    text = w.description or ""
+    text = text.strip()
+    if not text:
+        return None
+
+    # Präfix-Breite ist bei max. DAB_MAX_PARTS immer einstellig („[2/4] “)
+    text_budget = MSG_LIMIT - len(f"[{DAB_MAX_PARTS}/{DAB_MAX_PARTS}] ")
+    chunks = _chunk_text(text, text_budget, DAB_MAX_PARTS - 1)
+    if not chunks:
+        return None
+    total = len(chunks) + 1
+
+    base = format_alert_message(w)
+    header_budget = MSG_LIMIT - len(f"[1/{total}] ")
+    parts = [f"[1/{total}] " + _trunc(base, header_budget)]
+    for i, chunk in enumerate(chunks, start=2):
+        parts.append(f"[{i}/{total}] " + chunk)
+    return parts
 
 
 def _now_str() -> str:
@@ -523,8 +594,29 @@ class MeshSender:
     # ── send ─────────────────────────────────────────────────────────
 
     async def send_warning(self, w) -> bool:
-        msg = format_alert_message(w)
-        return await self._send(msg, msg_type="alert", warning=w)
+        parts = format_dab_parts(w) if getattr(w, "source", "") == "dab" else None
+        if not parts:
+            msg = format_alert_message(w)
+            return await self._send(msg, msg_type="alert", warning=w)
+
+        # DAB+ mit Text: Kopf + Originaltext als [k/N]-Teile, mit Pause
+        # zwischen den Teilen. Für warnbridge zählt nur Teil 1 als „gesendet“
+        # (Dedup/Rate-Limit/broadcast_sent); späteres Scheitern wird nur
+        # geloggt – ein Nachsenden der Einzelteile gibt es nicht.
+        delay = DAB_PART_DELAY_SIMULATOR if self.simulator else DAB_PART_DELAY_MESH
+        for i, part in enumerate(parts):
+            if i:
+                await asyncio.sleep(delay)
+            ok = await self._send(part, msg_type="alert", warning=w)
+            if i == 0:
+                if not ok:
+                    logger.error("[MESH FAIL] DAB+ Teil 1/%d nicht gesendet – "
+                                 "restliche Teile abgebrochen", len(parts))
+                    return False
+            elif not ok:
+                logger.error("[MESH FAIL] DAB+ Teil %d/%d nicht gesendet "
+                             "(frühere Teile sind raus)", i + 1, len(parts))
+        return True
 
     async def send_text(self, text: str, msg_type: str = "reply") -> bool:
         return await self._send(text, msg_type=msg_type)

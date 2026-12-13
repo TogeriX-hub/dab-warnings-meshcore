@@ -48,6 +48,18 @@ def setup_logging(level: str = "INFO"):
 
 
 
+def _entry_dab_has_text(entry: dict) -> bool:
+    """dab_has_text aus einem DB-Eintrag lesen. Ältere Einträge (vor dem Feld)
+    ohne dab_has_text: am Text erkennen – die generische Begründung ohne
+    Journaline-Inhalt bedeutet „kein Text“."""
+    if entry.get("source") != "dab":
+        return True  # Feld ist nur für DAB+ relevant
+    if "dab_has_text" in entry:
+        return bool(entry.get("dab_has_text"))
+    desc = (entry.get("description") or "").strip()
+    return bool(desc) and not desc.startswith("Offizielle Katastrophenwarnung über DAB+ empfangen")
+
+
 def _dict_to_warning(entry: dict) -> "NormalizedWarning":
     """Rekonstruiert eine NormalizedWarning aus einem DB-Dict."""
     from datetime import datetime, timezone
@@ -72,6 +84,7 @@ def _dict_to_warning(entry: dict) -> "NormalizedWarning":
         expires=_dt(entry.get("expires")),
         dwd_event_type=entry.get("dwd_event_type"),
         dwd_level=entry.get("dwd_level"),
+        dab_has_text=_entry_dab_has_text(entry),
         content_hash=entry.get("content_hash", ""),
     )
 
@@ -143,6 +156,18 @@ class WarnBridge:
 
         # Broadcast-Filter: nur Auto-Alert wenn Kreis in broadcast_districts
         should_broadcast = self._should_broadcast(w) and not block_mesh
+
+        # DAB+ ohne echten Text (Journaline): ASA DE überträgt den Inhalt als
+        # Radio-Audio, nicht als Text. Ohne Text ist die Mesh-Meldung ein
+        # inhaltsloser Hinweis, der mit jedem ASA-Zyklus (gleiche Incident-ID)
+        # wiederkehrt – solche Meldungen werden nur gespeichert (Dashboard +
+        # /warnings + /details), Broadcast ist optional über
+        # dab.broadcast_textless.
+        if (should_broadcast and w.source == "dab" and not w.dab_has_text
+                and not self.cfg.get("dab", {}).get("broadcast_textless", False)):
+            logger.info("📦 DAB+ ohne Text – kein Mesh-Broadcast (nur DB/Dashboard): %s",
+                        w.headline)
+            should_broadcast = False
 
         # In DB speichern (immer, für /warnings [Ort] Abfragen)
         db_id = self.db.store(w, broadcast_sent=should_broadcast)
@@ -374,6 +399,12 @@ class WarnBridge:
                 continue
 
             if not self._passes_broadcast_filters(w):
+                continue
+
+            # Wie in handle_warning: DAB+ ohne Text nicht nachsenden
+            if (w.source == "dab" and not w.dab_has_text
+                    and not self.cfg.get("dab", {}).get("broadcast_textless", False)):
+                logger.debug("Nachsenden übersprungen (DAB+ ohne Text): %s", w.headline)
                 continue
 
             w_send = self._prepare_for_broadcast(w)

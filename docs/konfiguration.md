@@ -36,6 +36,8 @@ meshcore:
 ```yaml
 dab:
   enabled: true                          # false = DAB+ aus (kein SDR-Stick), nur NINA
+  service_label: "ASA DE"                # Zusatz im Headline der Warnung, z.B. der Warn-Service des Bundesmux 5C
+  broadcast_textless: false              # ASA-Meldungen ohne Text ins Mesh senden? false = nein (nur Dashboard/DB)
   welle_cli_url: http://localhost:7979   # HTTP-API von welle-cli
   channel: 9D                            # Aktiver DAB+-Kanal (Label, wird per API gesetzt)
   welle_cli_path: ''                     # Leer = auto-detect, oder absoluter Pfad
@@ -59,6 +61,12 @@ dab:
 Auf Kanal 5C (DLF) läuft dauerhaft ein Testbetrieb mit dem Paris-Code `1253-3513-3668` – mit korrektem Geocode wird dieser ignoriert.
 
 **forward_tests**: Bei `false` werden Meldungen mit `status=test` nicht ins Mesh gesendet (aber gespeichert). Für den Bundesweiten Warntag ggf. auf `true` setzen.
+
+**service_label**: Zusatz im Headline der DAB+-Warnung, z.B. `ASA DE` – der Warn-Service auf dem ersten Bundesmux (Kanal 5C, Ensemble „DR Deutschland“). Warnungen erscheinen dann als `[!] DAB+ | Katastrophenwarnung (ASA DE)`. Leerer Wert = kein Zusatz.
+
+**broadcast_textless**: ASA-Meldungen **ohne** Text werden standardmäßig nicht ins Mesh gesendet (`false`). ASA DE überträgt den Warntext als Radio-Audio; Journaline-Text ist nicht zwangsläufig vorhanden – auf Kanal 5C kam es in der Einführungsphase immer wieder zu ASA-Zyklen mit derselben Incident-ID und ohne Text, die das Mesh ohne Inhalt wiederholt haben. Solche Meldungen bleiben erhalten: Dashboard, `/warnings` und `/details` zeigen sie. `true` stellt das alte Verhalten her (auch generische Meldungen ohne Text senden).
+
+**Warnungen mit Text als Teile**: DAB+-Warnungen, die einen echten Text (Journaline) enthalten, werden als höchstens **4 nummerierte Nachrichten** gesendet: `[1/N]` mit dem Warnkopf, danach `[2/N]` … `[N/N]` mit dem Originaltext (jede Nachricht ≤ 120 Zeichen, 10 s Pause zwischen den Teilen). Längerer Text wird im letzten Teil mit „…“ markiert gekürzt – der vollständige Text bleibt in der Datenbank (`/details`). Der Warnkopf enthält kein Gebiet: Der ASA-Geocode-Filter hat bereits geprüft, dass die Meldung den Empfangsbereich trifft; technische Details (Ensemble, Region, Incident-ID) stehen im Log und im Dashboard.
 
 ---
 

@@ -13,10 +13,12 @@ Die Versionen bis einschließlich 1.3.0 wurden im November 2026 nachträglich ve
 Schon auf `main`, kommt mit der nächsten Version.
 
 **Neu**
+- DAB+-Warnungen mit Text (Journaline) werden als höchstens 4 nummerierte Nachrichten gesendet: `[1/N]` mit dem Warnkopf, danach der Originaltext vollständig in `[2/N]` … `[N/N]` (jede Nachricht ≤ 120 Zeichen, 10 s Pause). Bisher wurde der Text nur als 120-Zeichen-Kurzversion übertragen. Der Warnkopf nennt kein Gebiet mehr – der ASA-Geocode-Filter schränkt die Meldungen bereits auf den Empfangsbereich ein. Neuer config-Schlüssel `dab.service_label` (Zusatz im Headline, Standard „ASA DE“). Siehe [Konfiguration](docs/konfiguration.md#dab)
 - DAB+ lässt sich abschalten (`dab: enabled: false` oder im Dashboard unter Konfiguration → DAB+). Für Betrieb ohne RTL-SDR-Stick: welle-cli wird nicht gestartet, keine Neustart-Schleife und keine Fehlermeldungen mehr im Log. `/status` zeigt dann `DAB+:AUS`. Siehe [Konfiguration](docs/konfiguration.md#dab)
 - Terminal im Dashboard für Wartung und Fehlersuche, öffnen mit Shift+T. Standardmäßig aus, einschalten nur in `config.yaml` (`terminal: enabled: true`). Mit tmux bleibt die Sitzung beim Neuladen und beim Neustart von WarnBridge erhalten, so lässt sich auch `./update.sh` von dort starten. Siehe [Konfiguration](docs/konfiguration.md#terminal)
 
 **Behoben**
+- DAB+: ASA-Meldungen **ohne** Text (z.B. die wiederkehrenden ASA-Zyklen mit gleicher Incident-ID auf dem Bundesmux 5C in der Einführungsphase) werden nicht mehr ins Mesh gesendet – sie waren inhaltslos und sind periodisch wiedergekehrt. Erhalten bleiben Dashboard, `/warnings` und `/details`. Alt-Verhalten über `dab.broadcast_textless: true` zuschaltbar. Siehe [Konfiguration](docs/konfiguration.md#dab)
 - Shift+R (RxLog) sprang auch an, wenn man in einem Eingabefeld ein großes R getippt hat
 - Dashboard: Die automatische Aktualisierung alle 10 Sekunden klappt aufgeklappte Warnungen nicht mehr zu. Scroll-Position und markierter Text bleiben erhalten, neu gezeichnet wird nur, wenn sich wirklich etwas geändert hat. Dasselbe gilt für das RxLog
 - DAB+: Umlaute und Sonderzeichen in Journaline-Texten kamen verstümmelt an (z.B. „BÃ¶blingen“ statt „Böblingen“). welle-cli gibt Titel und Text jetzt korrekt als UTF-8 weiter, auch im RxLog
