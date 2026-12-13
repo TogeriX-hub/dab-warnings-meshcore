@@ -253,6 +253,9 @@ def _format_details(w: dict, index: int, total: int) -> list[str]:
     # Normale Warnungen: bis zu 3 Nachrichten
     msgs = []
     sev = w.get("severity", "?")
+    if status == "test":
+        TEST_LABEL = "ka-mesh.de"  # testlabel-patch
+        sev = TEST_LABEL
     header = _trunc(f"[{index}/{total}] {test_prefix}{src} {sev} | {headline}")
     msgs.append(header)
 

@@ -343,6 +343,7 @@
           <input class="sim-input" id="sim-input" type="text" placeholder="/details · /warnings Karlsruhe · /status · /help" disabled>
           <button class="btn btn-send" id="btn-send" disabled>Send</button>
         </div>
+        <input class="sim-input" id="test-headline" type="text" maxlength="80" placeholder="Text der Testwarnung (leer = Hochwasser Neckar – Stufe 2)" style="width:100%;margin-bottom:6px;box-sizing:border-box"><!-- testtext-patch -->
         <button class="btn btn-test" id="btn-test" onclick="triggerTest()">⚡ Testwarnung auslösen</button>
         <button class="btn" id="btn-clear" onclick="clearSimulator()" style="border-color:var(--red);color:var(--red);width:100%;margin-top:6px;display:none">🗑 Simulator & Testwarnungen leeren</button>
         <div class="sim-note" id="sim-note">Simulator nicht aktiv</div>
@@ -864,11 +865,12 @@ function sendBotCommand() {
 }
 document.getElementById('btn-send').addEventListener('click',sendBotCommand);
 document.getElementById('sim-input').addEventListener('keydown',e=>{if(e.key==='Enter')sendBotCommand();});
+(function(){const i=document.getElementById('test-headline');if(!i)return;i.value=localStorage.getItem('wb_test_headline')||'';i.addEventListener('input',()=>localStorage.setItem('wb_test_headline',i.value));})();
 async function triggerTest() {
   const btn=document.getElementById('btn-test');
   btn.disabled=true; btn.textContent='Wird ausgelöst...';
   try {
-    const r=await fetch('/api/simulator/trigger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'nina'})});
+    const r=await fetch('/api/simulator/trigger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'nina',headline:(document.getElementById('test-headline')||{}).value||''})});
     const d=await r.json();
     btn.textContent=d.ok?'✓ Gesendet':d.error||'Fehler';
     setTimeout(()=>{btn.textContent='⚡ Testwarnung auslösen';btn.disabled=false;},2000);

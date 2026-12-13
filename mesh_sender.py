@@ -64,6 +64,21 @@ def _trunc(text: str, max_len: int) -> str:
     return text[:max_len - 1] + "…"
 
 
+def _bot_active() -> bool:  # botoff-suffix-patch
+    """Wie warnbridge._bot_enabled: config.yaml meshcore.bot_enabled + Datei bot_off."""
+    from pathlib import Path
+    base = Path(__file__).resolve().parent
+    if (base / "bot_off").exists():
+        return False
+    try:
+        import yaml
+        with open(base / "config.yaml", encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+        return bool((cfg.get("meshcore") or {}).get("bot_enabled", True))
+    except Exception:
+        return True
+
+
 def format_alert_message(w) -> str:
     """
     Stufe-1-Nachricht: max 120 Zeichen, reines ASCII-Prefix [!].
@@ -91,7 +106,7 @@ def format_alert_message(w) -> str:
     else:
         prefix = f"[!] {source_label}"
 
-    suffix = " | /details"
+    suffix = " | /details" if _bot_active() else ""
 
     # Budget für headline + " | " + area
     overhead = len(prefix) + len(" | ") + len(" | ") + len(suffix)

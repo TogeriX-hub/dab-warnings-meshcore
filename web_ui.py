@@ -267,13 +267,15 @@ class WebUI:
         try:
             data = await request.json()
             warn_type = data.get("type", "nina")
+            headline = str(data.get("headline") or "").strip()[:80]  # testtext-patch
         except Exception:
             warn_type = "nina"
+            headline = ""
 
-        await self._trigger_test_warning(warn_type)
+        await self._trigger_test_warning(warn_type, headline)
         return web.json_response({"ok": True, "type": warn_type})
 
-    async def _trigger_test_warning(self, warn_type: str):
+    async def _trigger_test_warning(self, warn_type: str, headline: str = ""):
         """Synthetische Testwarnung durch das System schicken."""
         from cap_normalizer import NormalizedWarning
 
@@ -296,7 +298,7 @@ class WebUI:
             msg_type="Alert",
             severity="Severe",
             urgency="Immediate",
-            headline=f"[TEST] Hochwasser Neckar – Stufe 2",
+            headline=(headline if headline.upper().startswith("[TEST]") else f"[TEST] {headline}") if headline else "[TEST] Hochwasser Neckar – Stufe 2",
             description="Dies ist eine Testwarnung ausgelöst über das WarnBridge-Dashboard. Keine reale Gefahr.",
             instruction="Uferbereich meiden (Test).",
             area_desc=test_area,
@@ -332,6 +334,13 @@ class WebUI:
         "12A","12B","12C","12D","12N",
         "13A","13B","13C","13D","13E","13F",
     ]
+
+    def _gain_args(self) -> list:  # gain-patch
+        g = self.config.get("dab", {}).get("gain")
+        try:
+            return ["-g", str(int(g))] if g is not None and str(g).strip() != "" else []
+        except (TypeError, ValueError):
+            return []
 
     def _find_welle_cli(self) -> Optional[str]:
         """welle-cli Binary finden: config → PATH → bekannte Pfade."""
@@ -399,7 +408,7 @@ class WebUI:
             return web.json_response({"ok": False, "error": "welle-cli Binary nicht gefunden. Pfad in config.yaml unter dab.welle_cli_path eintragen."}, status=400)
 
         channel = self.config.get("dab", {}).get("channel", "9D")
-        cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"]
+        cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"] + self._gain_args()
 
         try:
             self._welle_proc = subprocess.Popen(
@@ -472,7 +481,7 @@ class WebUI:
 
         # Neu starten
         await asyncio.sleep(0.5)
-        cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"]
+        cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"] + self._gain_args()
         try:
             self._welle_proc = subprocess.Popen(
                 cmd,
@@ -527,7 +536,7 @@ class WebUI:
 
         # Neu starten
         channel = self.config.get("dab", {}).get("channel", "9D")
-        cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"]
+        cmd = [binary, "-c", channel, "-C", "1", "-w", "7979"] + self._gain_args()
         try:
             self._welle_proc = subprocess.Popen(
                 cmd,
