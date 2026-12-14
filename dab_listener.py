@@ -126,9 +126,10 @@ class DabListener:
         self.enabled: bool = bool(config.get("enabled", True))
         self.welle_url = config.get("welle_cli_url", "http://localhost:7979")
         self.forward_tests = config.get("forward_tests", False)
-        # Beschriftung des Warn-service im Headline-Teil, z.B. "ASA DE" (Bundesmux 5C).
-        # Leer = kein Zusatz im Headline.
-        self.service_label = str(config.get("service_label", "ASA DE") or "").strip()
+        # Optionaler Zusatz im Headline der Warnung, z.B. "ASA DE" für den
+        # Bundesmux 5C. Standard: leer – das passende Label hängt vom Ensemble
+        # bzw. Deployment ab und soll nicht vermutet werden.
+        self.service_label = str(config.get("service_label", "") or "").strip()
         self.asa_geocode_filter = config.get("asa_geocode", "").strip()
         self.keywords = [k.lower() for k in config.get("journaline_keywords", DEFAULT_KEYWORDS)]
 
@@ -580,9 +581,11 @@ class DabListener:
             area_desc = "Baden-Württemberg (bundesweit)"
 
         prefix = "[TEST] " if is_test else ""
-        # Kein Gebiets-Teil im Headline: der Geocode-Filter hat schon geprüft,
-        # dass die Meldung den Empfangsbereich trifft. Technische Details
-        # (Ensemble, Region, IID) stehen im Log und in area_desc (Dashboard).
+        # Kein Gebiets-Teil im Headline: ASA-Region-/Cluster-Codes sind für
+        # Mesh-Empfänger kryptisch. Wer Meldungen auf sein Empfangsgebiet
+        # begrenzen will, nutzt dab.asa_geocode (optional – steuert, welche
+        # Alerts verarbeitet werden). Technische Details (Ensemble, Region,
+        # IID) stehen im Log und in area_desc (Dashboard).
         if self.service_label:
             headline = f"{prefix}Katastrophenwarnung ({self.service_label})"
         else:

@@ -157,17 +157,25 @@ class WarnBridge:
         # Broadcast-Filter: nur Auto-Alert wenn Kreis in broadcast_districts
         should_broadcast = self._should_broadcast(w) and not block_mesh
 
-        # DAB+ ohne echten Text (Journaline): ASA DE überträgt den Inhalt als
-        # Radio-Audio, nicht als Text. Ohne Text ist die Mesh-Meldung ein
-        # inhaltsloser Hinweis, der mit jedem ASA-Zyklus (gleiche Incident-ID)
-        # wiederkehrt – solche Meldungen werden nur gespeichert (Dashboard +
-        # /warnings + /details), Broadcast ist optional über
-        # dab.broadcast_textless.
-        if (should_broadcast and w.source == "dab" and not w.dab_has_text
-                and not self.cfg.get("dab", {}).get("broadcast_textless", False)):
-            logger.info("📦 DAB+ ohne Text – kein Mesh-Broadcast (nur DB/Dashboard): %s",
-                        w.headline)
-            should_broadcast = False
+        # DAB+ ohne echten Text (Journaline): ASA DE überträgt den Warntext als
+        # Radio-Audio. Solche Meldungen sind ein inhaltlicher Hinweis („Radio
+        # einschalten“) – aber wiederkehrende ASA-Zyklen derselben Incident-ID
+        # würden das Mesh überfluten. Deshalb: broadcast_textless steuert, ob
+        # textlose Meldungen gesendet werden (Standard: ja – auch wenn das
+        # Internet mal weg ist, bleibt DAB+ als letzte Warnstufe), und pro
+        # Incident-ID gilt eine Langsperr (textless_block_hours, Standard
+        # 30 Tage): nur einmal senden. Ein echtes neues Ereignis (neue IID)
+        # kommt sofort durch.
+        textless_dab = w.source == "dab" and not w.dab_has_text
+        if should_broadcast and textless_dab:
+            if not self.cfg.get("dab", {}).get("broadcast_textless", True):
+                logger.info("📦 DAB+ ohne Text – Broadcast ausgeschaltet (nur DB/Dashboard): %s",
+                            w.headline)
+                should_broadcast = False
+            elif self.dedup.is_long_blocked(w.identifier):
+                logger.info("📦 DAB+ ohne Text – pro Incident-ID schon gesendet, Sperre aktiv: %s",
+                            w.headline)
+                should_broadcast = False
 
         # In DB speichern (immer, für /warnings [Ort] Abfragen)
         db_id = self.db.store(w, broadcast_sent=should_broadcast)
@@ -231,6 +239,13 @@ class WarnBridge:
                     # ein fehlgeschlagener Versand darf die Wiederholung nicht blockieren.
                     if b_hash:
                         self.mark_broadcast_seen(b_hash)
+                    if textless_dab:
+                        # Langsperr pro Incident-ID: textlose ASA-Meldung nur
+                        # einmal senden (Dauer: dab.textless_block_hours)
+                        self.dedup.mark_long_blocked(
+                            w.identifier,
+                            int(self.cfg.get("dab", {}).get("textless_block_hours", 720)),
+                        )
                     self.dedup.mark_sent()  # Rate-Limit-Zähler: nur echte Sends
                     # Zähler für "gesendet 1h" – nur echte Mesh-Sends
                     now_ts = datetime.now(timezone.utc)
@@ -401,11 +416,15 @@ class WarnBridge:
             if not self._passes_broadcast_filters(w):
                 continue
 
-            # Wie in handle_warning: DAB+ ohne Text nicht nachsenden
-            if (w.source == "dab" and not w.dab_has_text
-                    and not self.cfg.get("dab", {}).get("broadcast_textless", False)):
-                logger.debug("Nachsenden übersprungen (DAB+ ohne Text): %s", w.headline)
-                continue
+            # Wie in handle_warning: DAB+ ohne Text nur senden, wenn
+            # broadcast_textless aktiv UND die Incident-ID nicht lang geblockt ist
+            if w.source == "dab" and not w.dab_has_text:
+                if not self.cfg.get("dab", {}).get("broadcast_textless", True):
+                    logger.debug("Nachsenden übersprungen (DAB+ ohne Text, Broadcast aus): %s", w.headline)
+                    continue
+                if self.dedup.is_long_blocked(w.identifier):
+                    logger.debug("Nachsenden übersprungen (DAB+ ohne Text, Incident-ID geblockt): %s", w.headline)
+                    continue
 
             w_send = self._prepare_for_broadcast(w)
 

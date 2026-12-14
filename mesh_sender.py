@@ -114,8 +114,10 @@ def format_alert_message(w) -> str:
     overhead = len(prefix) + len(" | ") + len(" | ") + len(suffix)
     budget = MSG_LIMIT - overhead
 
-    # Area: erste Komponente, max 20 Zeichen – bei space_weather und DAB+
-    # weglassen (klar global bzw. per Geocode-Filter auf den Standort zugeschnitten)
+    # Area: erste Komponente, max 20 Zeichen – bei space_weather (global) und
+    # DAB+ weglassen: ASA-Region-/Cluster-Codes sind für Empfänger kryptisch.
+    # Wer DAB+-Meldungen eingrenzen will, nutzt dab.asa_geocode (steuert,
+    # welche Alerts überhaupt verarbeitet werden).
     if source in ("space_weather", "dab"):
         area_short = ""
         headline_budget = min(80, budget)

@@ -66,6 +66,17 @@ class DedupCache:
                 updated_at TEXT NOT NULL
             )
         """)
+        # Langfristiger Block pro Identifier (DAB+-ASA-Meldungen OHNE Text:
+        # pro Incident-ID nur einmal senden – Sperre ab erstem Versand, ohne
+        # Keep-alive-Refresh. So überstehen wiederkehrende ASA-Zyklen die
+        # 24-h-TTL nicht doppelt, aber ein echtes neues Ereignis (neue IID)
+        # kommt sofort durch. Dauer: dab.textless_block_hours in warnbridge.py.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS long_blocks (
+                identifier TEXT PRIMARY KEY,
+                blocked_until TEXT NOT NULL
+            )
+        """)
         conn.commit()
         logger.debug("DedupCache initialisiert: %s", self.db_path)
 
@@ -108,6 +119,28 @@ class DedupCache:
                 return True
 
         return False
+
+    def is_long_blocked(self, identifier: str) -> bool:
+        """True, wenn der Identifier innerhalb eines Langfrist-Blocks liegt.
+        Der Block zählt ab dem ersten Versand (mark_long_blocked) und wird
+        von wiederholten Sichten NICHT verlängert."""
+        conn = self._get_conn()
+        row = conn.execute(
+            "SELECT blocked_until FROM long_blocks WHERE identifier = ? AND blocked_until > ?",
+            (identifier, _now().isoformat())
+        ).fetchone()
+        return row is not None
+
+    def mark_long_blocked(self, identifier: str, hours: int):
+        """Identifier für die nächsten `hours` blocken (DAB+ ohne Text)."""
+        conn = self._get_conn()
+        until = (_now() + timedelta(hours=hours)).isoformat()
+        conn.execute(
+            "INSERT OR REPLACE INTO long_blocks (identifier, blocked_until) VALUES (?, ?)",
+            (identifier, until)
+        )
+        conn.commit()
+        logger.debug("Long-Block gesetzt: %s bis %s (%dh)", identifier, until, hours)
 
     def is_rate_limited(self) -> bool:
         """
@@ -276,11 +309,12 @@ class DedupCache:
             "DELETE FROM broadcast_level_state WHERE expires_at IS NULL AND updated_at <= ?",
             (cutoff,)
         ).rowcount
+        c5 = conn.execute("DELETE FROM long_blocks WHERE blocked_until <= ?", (now_iso,)).rowcount
         conn.commit()
-        if c1 or c2 or c3 or c4:
+        if c1 or c2 or c3 or c4 or c5:
             logger.info(
-                "Dedup cleanup: %d IDs, %d Hashes, %d+%d Level-States gelöscht",
-                c1, c2, c3, c4
+                "Dedup cleanup: %d IDs, %d Hashes, %d+%d Level-States, %d Long-Blocks gelöscht",
+                c1, c2, c3, c4, c5
             )
 
     def stats(self) -> dict:
@@ -298,6 +332,7 @@ class DedupCache:
         return {
             "cached_ids": n_ids,
             "cached_hashes": n_hashes,
+            "long_blocks": conn.execute("SELECT COUNT(*) FROM long_blocks").fetchone()[0],
             "sent_last_hour": hour_count,
             "max_per_hour": self.max_per_hour,
         }
