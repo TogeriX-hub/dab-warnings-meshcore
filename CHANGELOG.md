@@ -12,14 +12,25 @@ Die Versionen bis einschließlich 1.3.0 wurden im November 2026 nachträglich ve
 
 Schon auf `main`, kommt mit der nächsten Version.
 
+*Noch nichts.*
+
+## 1.5.0 – Volltext von DAB+-Warnungen, Betrieb ohne SDR-Stick
+
+*15. Dezember 2026*
+
 **Neu**
-- DAB+-Warnungen mit Text (Journaline) werden als höchstens 4 nummerierte Nachrichten gesendet: `[1/N]` mit dem Warnkopf, danach der Originaltext vollständig in `[2/N]` … `[N/N]` (jede Nachricht ≤ 120 Zeichen, 10 s Pause). Bisher wurde der Text nur als 120-Zeichen-Kurzversion übertragen; längerer Text wird im letzten Teil mit „…“ markiert, der Volltext bleibt in der DB. Der Warnkopf nennt kein Gebiet mehr – die ASA-Region-/Cluster-Codes waren für Empfänger kryptisch (welche Alerts verarbeitet werden, steuert der optionale Geocode-Filter `dab.asa_geocode`). Neuer config-Schlüssel `dab.service_label` (Zusatz im Headline, z.B. „ASA DE“ für den Bundesmux 5C; Standard leer). Siehe [Konfiguration](docs/konfiguration.md#dab)
-- `meshcore.test_label`: eigenes Kennzeichen für TEST-Warnungen im `/details`-Kopf (z.B. Netzwerkname) statt der Severity; leer = wie gehabt. `dab.gain`: RTL-SDR-Verstärkung in dB für welle-cli (`-g`), in `config.example.yaml` und Doku aufgenommen; leer = Automatik.
+- DAB+-Warnungen mit Text (Journaline) kommen jetzt vollständig ins Mesh: als höchstens 4 nummerierte Nachrichten, `[1/N]` mit dem Warnkopf, danach der Originaltext in `[2/N]` … `[N/N]` (je ≤ 120 Zeichen, 10 s Pause). Bisher ging nur eine 120-Zeichen-Kurzversion raus. Längerer Text wird im letzten Teil mit „…“ gekürzt, der Volltext bleibt in `/details`. Danke an DL4FLY (#13)
+- Der Warnkopf von DAB+-Warnungen nennt kein Gebiet mehr, die ASA-Region- und Cluster-Codes waren für Empfänger nicht lesbar. Optional lässt sich ein Zusatz einstellen (`dab.service_label`, z.B. „ASA DE“ für den Bundesmux 5C, Standard leer). Siehe [Konfiguration](docs/konfiguration.md#dab)
 - DAB+ lässt sich abschalten (`dab: enabled: false` oder im Dashboard unter Konfiguration → DAB+). Für Betrieb ohne RTL-SDR-Stick: welle-cli wird nicht gestartet, keine Neustart-Schleife und keine Fehlermeldungen mehr im Log. `/status` zeigt dann `DAB+:AUS`. Siehe [Konfiguration](docs/konfiguration.md#dab)
 - Terminal im Dashboard für Wartung und Fehlersuche, öffnen mit Shift+T. Standardmäßig aus, einschalten nur in `config.yaml` (`terminal: enabled: true`). Mit tmux bleibt die Sitzung beim Neuladen und beim Neustart von WarnBridge erhalten, so lässt sich auch `./update.sh` von dort starten. Siehe [Konfiguration](docs/konfiguration.md#terminal)
+- Text der Testwarnung im Dashboard frei wählbar
+- `meshcore.test_label`: eigenes Kennzeichen für Testwarnungen im `/details`-Kopf (z.B. der Name eures Mesh) statt der Severity. Leer = wie bisher
+- `dab.gain`: feste RTL-SDR-Verstärkung in dB für welle-cli. Leer = Automatik
+- Der Hinweis `| /details` in Warnungen erscheint nur noch, wenn der Bot auch antwortet
 
 **Behoben**
-- DAB+: ASA-Meldungen **ohne** Text überfluteten das Mesh – auf dem Bundesmux 5C liefen in der Einführungsphase wiederkehrende ASA-Zyklen mit derselben Incident-ID, und nach Ablauf der 24-h-Dedup-Sperre (alle 1–3 Tage) tauchte dieselbe Kopfzeile erneut auf. Textlose Meldungen werden jetzt **pro Incident-ID nur einmal** gesendet (Langsperr `dab.textless_block_hours`, Standard 30 Tage) – ein echtes neues Ereignis (neue Incident-ID) kommt sofort durch, und auch bei Internetausfall bleibt der Hinweis „Radio einschalten“ einmal im Mesh. Komplettes Abschalten: `dab.broadcast_textless: false`. Erhalten bleiben Dashboard, `/warnings` und `/details`. Siehe [Konfiguration](docs/konfiguration.md#dab)
+- DAB+: ASA-Meldungen **ohne** Text kamen immer wieder ins Mesh. Auf dem Bundesmux 5C laufen wiederkehrende ASA-Zyklen mit derselben Incident-ID, und nach Ablauf der 24-h-Sperre tauchte dieselbe Kopfzeile alle 1–3 Tage erneut auf. Textlose Meldungen gehen jetzt **pro Incident-ID nur einmal** raus (Sperre `dab.textless_block_hours`, Standard 30 Tage). Ein neues Ereignis kommt sofort durch, und auch ohne Internet landet der Hinweis „Radio einschalten“ im Mesh. Ganz abschalten: `dab.broadcast_textless: false`. Siehe [Konfiguration](docs/konfiguration.md#dab)
+- DAB+: Zwei verschiedene Warnungen mit Text im selben Gebiet konnten sich gegenseitig als Duplikat ausbremsen
 - Shift+R (RxLog) sprang auch an, wenn man in einem Eingabefeld ein großes R getippt hat
 - Dashboard: Die automatische Aktualisierung alle 10 Sekunden klappt aufgeklappte Warnungen nicht mehr zu. Scroll-Position und markierter Text bleiben erhalten, neu gezeichnet wird nur, wenn sich wirklich etwas geändert hat. Dasselbe gilt für das RxLog
 - DAB+: Umlaute und Sonderzeichen in Journaline-Texten kamen verstümmelt an (z.B. „BÃ¶blingen“ statt „Böblingen“). welle-cli gibt Titel und Text jetzt korrekt als UTF-8 weiter, auch im RxLog

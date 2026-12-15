@@ -212,6 +212,10 @@ class WarnBridge:
             else:
                 import hashlib as _hl
                 broadcast_hash = f"{w.headline.lower()}|{w_send.area_desc}"
+                if w.source == "dab" and w.dab_has_text:
+                    # All DAB+ alerts share the same headline now, so two
+                    # different texts in the same area would collide without this
+                    broadcast_hash += "|" + _hl.md5((w.description or "").encode()).hexdigest()
                 if is_test and w.identifier.startswith("test-"):
                     # Dashboard test button: every click is its own warning,
                     # otherwise only the first one per TTL window gets through.
@@ -448,6 +452,13 @@ class WarnBridge:
             success = await self.mesh.send_warning(w_send)
             if success:
                 self.db.mark_broadcast_sent(entry["db_id"])
+                if w.source == "dab" and not w.dab_has_text:
+                    # Same long block as in handle_warning(), otherwise the
+                    # incident could go out a second time on the next ASA cycle
+                    self.dedup.mark_long_blocked(
+                        w.identifier,
+                        int(self.cfg.get("dab", {}).get("textless_block_hours", 720)),
+                    )
                 self.dedup.mark_sent()
                 now_ts = datetime.now(timezone.utc)
                 self._mesh_sent_timestamps.append(now_ts)
