@@ -40,6 +40,7 @@ def _to_json(w: NormalizedWarning) -> str:
         "expires": w.expires.isoformat() if w.expires else None,
         "dwd_event_type": w.dwd_event_type,
         "dwd_level": w.dwd_level,
+        "dab_has_text": w.dab_has_text,
         "content_hash": w.content_hash,
         "received_at": w.received_at.isoformat() if w.received_at else None,
     }

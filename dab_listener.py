@@ -126,6 +126,10 @@ class DabListener:
         self.enabled: bool = bool(config.get("enabled", True))
         self.welle_url = config.get("welle_cli_url", "http://localhost:7979")
         self.forward_tests = config.get("forward_tests", False)
+        # Optionaler Zusatz im Headline der Warnung, z.B. "ASA DE" für den
+        # Bundesmux 5C. Standard: leer – das passende Label hängt vom Ensemble
+        # bzw. Deployment ab und soll nicht vermutet werden.
+        self.service_label = str(config.get("service_label", "") or "").strip()
         self.asa_geocode_filter = config.get("asa_geocode", "").strip()
         self.keywords = [k.lower() for k in config.get("journaline_keywords", DEFAULT_KEYWORDS)]
 
@@ -577,7 +581,15 @@ class DabListener:
             area_desc = "Baden-Württemberg (bundesweit)"
 
         prefix = "[TEST] " if is_test else ""
-        headline = f"{prefix}DAB+ Katastrophenwarnung – {ensemble_label}"
+        # Kein Gebiets-Teil im Headline: ASA-Region-/Cluster-Codes sind für
+        # Mesh-Empfänger kryptisch. Wer Meldungen auf sein Empfangsgebiet
+        # begrenzen will, nutzt dab.asa_geocode (optional – steuert, welche
+        # Alerts verarbeitet werden). Technische Details (Ensemble, Region,
+        # IID) stehen im Log und in area_desc (Dashboard).
+        if self.service_label:
+            headline = f"{prefix}Katastrophenwarnung ({self.service_label})"
+        else:
+            headline = f"{prefix}Katastrophenwarnung"
 
         if journaline_text:
             description = journaline_text
@@ -608,6 +620,7 @@ class DabListener:
             sent=now,
             effective=now,
             expires=None,
+            dab_has_text=bool(journaline_text and journaline_text.strip()),
         )
 
     def _build_journaline_warning(self, title: str, body: str,
@@ -637,6 +650,7 @@ class DabListener:
             sent=now,
             effective=now,
             expires=None,
+            dab_has_text=bool((description or "").strip()),
         )
 
     def get_rxlog(self) -> list[dict]:

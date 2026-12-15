@@ -95,7 +95,8 @@ class BotHandler:
 
         w = warnings[-1]
         total = len(self.app.db.get_all_recent(hours=48))
-        msgs = _format_details(w, n, total)
+        test_label = str((self.app.cfg.get("meshcore") or {}).get("test_label") or "").strip()
+        msgs = _format_details(w, n, total, test_label)
         await self._send_sequence(msgs, send)
 
     # ------------------------------------------------------------------
@@ -231,7 +232,7 @@ class BotHandler:
 # ------------------------------------------------------------------
 # /details Nachrichten aufbauen (max 3)
 # ------------------------------------------------------------------
-def _format_details(w: dict, index: int, total: int) -> list[str]:
+def _format_details(w: dict, index: int, total: int, test_label: str = "") -> list[str]:
     src = (w.get("source") or "?").upper()
     headline = w.get("headline") or "–"
     status = w.get("status", "actual")
@@ -253,6 +254,8 @@ def _format_details(w: dict, index: int, total: int) -> list[str]:
     # Normale Warnungen: bis zu 3 Nachrichten
     msgs = []
     sev = w.get("severity", "?")
+    if status == "test" and test_label:
+        sev = test_label  # meshcore.test_label aus config.yaml (leer = Severity zeigen)
     header = _trunc(f"[{index}/{total}] {test_prefix}{src} {sev} | {headline}")
     msgs.append(header)
 

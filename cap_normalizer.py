@@ -35,6 +35,11 @@ class NormalizedWarning:
     dwd_event_type: Optional[str] = None   # "gewitter", "dauerregen", etc.
     dwd_level: Optional[int] = None        # 1–4
 
+    # DAB+: True wenn ein echter Text (Journaline) vorlag. ASA-Meldungen ohne
+    # Text enthalten keinen Inhalt für das Mesh und werden standardmäßig nicht
+    # gesendet (Schalter: dab.broadcast_textless, siehe warnbridge.py).
+    dab_has_text: bool = False
+
     content_hash: str = ""
     received_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 

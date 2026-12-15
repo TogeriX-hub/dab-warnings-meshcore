@@ -14,9 +14,12 @@ meshcore:
   channel_idx: 0          # MeshCore-Kanal (0–7)
   scope: 'de-bw-str'      # * = Flood (ganzes Mesh), #Name = regionaler Scope
   bot_enabled: true       # Bot-Befehle (/status, /help …) im Kanal beantworten
+  test_label: ''          # eigenes Kennzeichen für TEST-Warnungen im /details-Kopf; leer = Severity
 ```
 
 **Simulator-Modus** (`simulator: true`): Alle Nachrichten erscheinen im Dashboard statt ins Mesh gesendet zu werden. Für Mac-Entwicklung ohne Heltec.
+
+**test_label**: Optionaler Name statt der Severity im `/details`-Kopf von TEST-Warnungen, z.B. `ka-mesh.de`. Leer (Standard) = die Severity wird wie gehabt angezeigt.
 
 **Scope**: Mit MeshCore-Firmware ab v1.10.0 kann ein regionaler Scope gesetzt werden. `*` flutet das gesamte Mesh.
 
@@ -36,6 +39,10 @@ meshcore:
 ```yaml
 dab:
   enabled: true                          # false = DAB+ aus (kein SDR-Stick), nur NINA
+  service_label: ''                      # optionaler Zusatz im Headline, z.B. 'ASA DE' für den Bundesmux 5C
+  broadcast_textless: true               # ASA-Meldungen ohne Text senden? true = nur 1× pro Incident-ID; false = nie
+  textless_block_hours: 720              # Langsperr pro Incident-ID bei textlosen Meldungen (720 h = 30 Tage)
+  gain: ''                               # RTL-SDR-Verstärkung (dB) für welle-cli; leer = Automatik
   welle_cli_url: http://localhost:7979   # HTTP-API von welle-cli
   channel: 9D                            # Aktiver DAB+-Kanal (Label, wird per API gesetzt)
   welle_cli_path: ''                     # Leer = auto-detect, oder absoluter Pfad
@@ -59,6 +66,14 @@ dab:
 Auf Kanal 5C (DLF) läuft dauerhaft ein Testbetrieb mit dem Paris-Code `1253-3513-3668` – mit korrektem Geocode wird dieser ignoriert.
 
 **forward_tests**: Bei `false` werden Meldungen mit `status=test` nicht ins Mesh gesendet (aber gespeichert). Für den Bundesweiten Warntag ggf. auf `true` setzen.
+
+**service_label**: Optional. Zusatz im Headline der DAB+-Warnung, z.B. `ASA DE` – der Warn-Service auf dem ersten Bundesmux (Kanal 5C, Ensemble „DR Deutschland“). Mit `service_label: "ASA DE"` erscheint `[!] DAB+ | Katastrophenwarnung (ASA DE)`. Leer (Standard) = kein Zusatz – welches Label passt, hängt vom Ensemble bzw. Deployment ab und soll nicht vermutet werden.
+
+**broadcast_textless** + **textless_block_hours**: ASA-Meldungen **ohne** Text (Journaline) werden standardmäßig gesendet (`true`) – auch wenn das Internet einmal weg ist, bleibt DAB+ als letzte Warnstufe, und der Hinweis „Katastrophenwarnung, Radio einschalten“ hat auch ohne Text Wert. Wiederkehrende ASA-Zyklen **derselben Incident-ID** dürfen das Mesh aber nicht überfluten (auf dem Bundesmux 5C gab es in der Einführungsphase genau das): pro Incident-ID wird eine textlose Meldung deshalb nur **einmal** gesendet, danach für `textless_block_hours` (Standard 720 h = 30 Tage) unterdrückt. Ein echtes neues Ereignis (neue Incident-ID) kommt sofort durch. `false` schaltet textlose Meldungen komplett ab – sie bleiben dann nur in Dashboard, `/warnings` und `/details` erhalten.
+
+**gain**: Verstärkung in dB für den RTL-SDR-Dongle; wird als `-g`-Argument an welle-cli übergeben (erster Start, Dashboard-Neustart und Watchdog-Neustart). Leer (Standard) = Automatik. Hilfreich, wenn der Pegel schwankt, z.B. bei DX-Empfang weit entfernter Sender.
+
+**Warnungen mit Text als Teile**: DAB+-Warnungen, die einen echten Text (Journaline) enthalten, werden als höchstens **4 nummerierte Nachrichten** gesendet: `[1/N]` mit dem Warnkopf, danach `[2/N]` … `[N/N]` mit dem Originaltext (jede Nachricht ≤ 120 Zeichen, 10 s Pause zwischen den Teilen). Längerer Text wird im letzten Teil mit „…“ markiert gekürzt – der vollständige Text bleibt in der Datenbank (`/details`). Der Warnkopf enthält kein Gebiet: Die ASA-Region-/Cluster-Codes sind für Empfänger kryptisch; technische Details (Ensemble, Region, Incident-ID) stehen im Log und im Dashboard. Welche Alerts überhaupt verarbeitet werden, steuert der optionale Geocode-Filter (`asa_geocode`).
 
 ---
 
